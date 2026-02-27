@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
-import time
 
 from dotenv import load_dotenv
 load_dotenv()  # load .env from cwd (reposage/.env)
@@ -23,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from endee_client import EndeeClient
 from ingester import IngestionProgress, ingest
 from llm import PROVIDERS, LLMConfig, ask_llm
-from searcher import retrieve_context, search
+from searcher import retrieve_context
 
 # ---------------------------------------------------------------
 # Page config
@@ -52,42 +51,7 @@ st.markdown(
             background-color: #0e1117;
         }
     }
-    /* Source reference cards */
-    .source-card {
-        border-left: 3px solid #6366f1;
-        padding: 0.55rem 0.85rem;
-        margin: 0.3rem 0;
-        font-size: 0.82rem;
-        background: #f8f8fc;
-        border-radius: 0 6px 6px 0;
-        color: #333;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-    }
-    .source-card a {
-        color: #6366f1;
-        text-decoration: none;
-        font-weight: 500;
-        word-break: break-all;
-    }
-    .source-card a:hover {
-        text-decoration: underline;
-    }
-    .source-card .score {
-        color: #888;
-        font-size: 0.75rem;
-        white-space: nowrap;
-    }
-    @media (prefers-color-scheme: dark) {
-        .source-card {
-            background: #1a1c24;
-            color: #d1d5db;
-        }
-        .source-card a { color: #818cf8; }
-        .source-card .score { color: #6b7280; }
-    }
+
     /* Status badge */
     .status-badge {
         display: inline-block;
@@ -185,10 +149,17 @@ def _linkify_superscripts(text: str, sources: list[dict]) -> str:
     Valid citations (those with a matching source) become clickable links.
     Invalid citations (hallucinated numbers beyond the source count) are
     silently removed so users never see orphan superscripts.
+
+    Safe to call multiple times (idempotent) — strips existing markdown links
+    before re-linkifying.
     """
     import re as _re
 
     n = len(sources)
+
+    # Strip any previously-applied citation links so we can re-linkify cleanly.
+    # Pattern: [¹](https://...) → ¹
+    text = _re.sub(r"\[([" + _re.escape(_SUPERSCRIPTS) + r"])\]\([^)]+\)", r"\1", text)
 
     # First pass — linkify valid superscripts (¹ … up to n)
     for i, src in enumerate(sources):
@@ -389,7 +360,12 @@ st.caption(f"Index: {st.session_state.index_name}")
 # Render chat history
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        content = msg["content"]
+        # Re-linkify superscripts on every render so citations stay
+        # clickable even for history messages or after repo_url changes.
+        if msg.get("sources") and st.session_state.get("repo_url"):
+            content = _linkify_superscripts(content, msg["sources"])
+        st.markdown(content)
         if msg.get("sources"):
             with st.expander("Sources", expanded=False):
                 for i, src in enumerate(msg["sources"], 1):

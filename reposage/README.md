@@ -12,6 +12,7 @@ Internal notes for contributors working inside `reposage/`.
 | `llm.py` | Multi-provider LLM abstraction (Groq, OpenAI, Gemini, OpenRouter, Ollama) |
 | `app.py` | Streamlit UI — ingestion sidebar + chat interface |
 | `requirements.txt` | Python dependencies |
+| `_smoke_test.py` | Module-level smoke tests (run with `python3 _smoke_test.py`) |
 
 ## Quick start
 

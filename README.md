@@ -89,8 +89,9 @@ endee/
     ingester.py         Clone, scrape, chunk, embed, insert
     searcher.py         Query embedding + Endee search
     llm.py              Multi-provider LLM abstraction
-    requirements.txt
-    README.md
+    requirements.txt    Python dependencies
+    _smoke_test.py      Module smoke tests
+    README.md           Developer guide
   docker-compose.yml    Run Endee
   src/                  Endee source (C++)
 ```
@@ -129,6 +130,14 @@ cd ..
 
 ### 3. Set your LLM API key
 
+Create a `reposage/.env` file (recommended):
+
+```bash
+GROQ_API_KEY=your-key-here
+```
+
+Or use environment variables:
+
 ```bash
 # Pick one:
 export GROQ_API_KEY="your-key"
@@ -145,6 +154,14 @@ cd reposage
 source venv/bin/activate   # if not already activated
 streamlit run app.py
 ```
+
+### 5. Verify installation (optional)
+
+```bash
+python3 reposage/_smoke_test.py
+```
+
+This runs a quick sanity check across all modules.
 
 ---
 
