@@ -1,385 +1,189 @@
-# Endee: High-Performance Open Source Vector Database
+# RepoSage — Chat With Any Codebase
 
-**Endee (nD)** is a specialized, high-performance vector database built for speed and efficiency. This guide covers supported platforms, dependency requirements, and detailed build instructions using both our automated installer and manual CMake configuration.
+> Semantic search + RAG powered by [Endee](https://github.com/endee-io/endee), a high-performance vector database.
 
-there are 3 ways to build and run endee:
-1. quick installation and run using install.sh and run.sh scripts
-2. manual build using cmake
-3. using docker
-
-also you can run endee using docker from docker hub without building it locally. refer to section 4 for more details.
+RepoSage lets you ingest any GitHub repository (or local codebase) and ask questions about it in plain English. It finds the most relevant code and documentation chunks using vector similarity search, then generates grounded answers with source references.
 
 ---
 
-## System Requirements
+## Problem
 
-Before installing, ensure your system meets the following hardware and operating system requirements.
+Navigating an unfamiliar codebase is slow. `grep` requires knowing what to search for. GitHub search is keyword-only. Neither understands *meaning*.
 
-### Supported Operating Systems
-
-* **Linux**: Ubuntu(22.04, 24.04, 25.04) Debian(12, 13), Rocky(8, 9, 10), Centos(8, 9, 10), Fedora(40, 42, 43)
-* **macOS**: Apple Silicon (M Series) only.
-
-### Required Dependencies
-
-The following packages are required for compilation.
-
- `clang-19`, `cmake`, `build-essential`, `libssl-dev`, `libcurl4-openssl-dev`
-
-> **Note:** The build system requires **Clang 19** (or a compatible recent Clang version) supporting C++20.
+RepoSage solves this with **semantic search** — it understands what you are asking and retrieves the code that answers it.
 
 ---
 
-## 1. Quick Installation (Recommended)
+## How It Works
 
-The easiest way to build **ndd** is using the included `install.sh` script. This script handles OS detection, dependency checks, and configuration automatically.
-
-### Usage
-
-First, ensure the script is executable:
-```bash
-chmod +x ./install.sh
 ```
-
-Run the script from the root of the repository. You **must** provide arguments for the build mode and/or CPU optimization.
-
-```bash
-./install.sh [BUILD_MODE] [CPU_OPTIMIZATION]
-```
-
-### Build Arguments
-
-You can combine one **Build Mode** and one **CPU Optimization** flag.
-
-#### Build Modes
-
-| Flag | Description | CMake Equivalent |
-| --- | --- | --- |
-| `--release` | **Default.** Optimized release build. |  |
-| `--debug_all` | Enables full debugging symbols. | `-DND_DEBUG=ON -DDEBUG=ON` |
-| `--debug_nd` | Enables NDD-specific logging/timing. | `-DND_DEBUG=ON` |
-
-#### CPU Optimization Options
-
-Select the flag matching your hardware to enable SIMD optimizations.
-
-| Flag | Description | Target Hardware |
-| --- | --- | --- |
-| `--avx2` | Enables AVX2 (FMA, F16C) | Modern x86_64 Intel/AMD |
-| `--avx512` | Enables AVX512 (F, BW, VNNI, FP16) | Server-grade x86_64 (Xeon/Epyc) |
-| `--neon` | Enables NEON (FP16, DotProd) | Apple Silicon / ARMv8.2+ |
-| `--sve2` | Enables SVE2 (INT8/16, FP16) | ARMv9 / SVE2 compatible |
-
-> **Note:** The `--avx512` build configuration enforces mandatory runtime checks for specific instruction sets. To successfully run this build, your CPU must support **`avx512` (Foundation), `avx512_fp16`, `avx512_vnni`, `avx512bw`, and `avx512_vpopcntdq`**; if any of these extensions are missing, the database will fail to initialize and exit immediately to avoid runtime crashes.
-
-
-### Example Commands
-
-**Build for Production (Intel/AMD with AVX2):**
-
-```bash
-./install.sh --release --avx2
-```
-
-**Example Build for Debugging (Apple Silicon):**
-
-```bash
-./install.sh --debug_all --neon
-```
-
-### Running the Server
-
-We provide a `run.sh` script to simplify running the server. It automatically detects the built binary and uses `ndd_data_dir=./data` by default.
-
-First, ensure the script is executable:
-
-```bash
-chmod +x ./run.sh
-```
-
-Then run the script:
-
-```bash
-./run.sh
-```
-
-This will automatically identify the latest binary and start the server.
-
-#### Options
-
-You can override the defaults using arguments:
-
-*   `ndd_data_dir=DIR`: Set the data directory.
-*   `binary_file=FILE`: Set the binary file to run.
-*   `ndd_auth_token=TOKEN`: Set the authentication token (leave empty/ignore to run without authentication).
-
-#### Examples
-
-**Run with custom data directory:**
-
-```bash
-./run.sh ndd_data_dir=./my_data
-```
-
-**Run specific binary:**
-
-```bash
-./run.sh binary_file=./build/ndd-avx2
-```
-
-**Run with authentication token:**
-
-```bash
-./run.sh ndd_auth_token=your_token
-```
-
-
-**Run with all options**
-
-```bash
-./run.sh ndd_data_dir=./my_data binary_file=./build/ndd-avx2 ndd_auth_token=your_token
-```
-
-**For Help**
-
-```bash
-./run.sh --help
-```
-
-
-## 2. Manual Build (Advanced)
-
-If you prefer to configure the build manually or integrate it into an existing install pipeline, you can use `cmake` directly.
-
-### Step 1: Prepare Build Directory
-
-```bash
-mkdir build && cd build
-```
-
-### Step 2: Configure
-
-Run `cmake` with the appropriate flags. You must manually define the compiler if it is not your system default.
-
-**Configuration Flags:**
-
-* **Debug Options:**
-* `-DDEBUG=ON` (Enable debug symbols/O0)
-* `-DND_DEBUG=ON` (Enable internal logging)
-
-
-* **SIMD Selectors (Choose One):**
-* `-DUSE_AVX2=ON`
-* `-DUSE_AVX512=ON`
-* `-DUSE_NEON=ON`
-* `-DUSE_SVE2=ON`
-
-
-**Example (x86_64 AVX512 Release):**
-
-```bash
-cmake -DCMAKE_BUILD_TYPE=Release \
-      -DUSE_AVX512=ON \
-      ..
-```
-
-### Step 3: Compile
-
-```bash
-make -j$(nproc)
-```
-
-### Running the Built Binary
-
-After a successful build, the binary will be generated in the `build/` directory.
-
-### Binary Naming
-
-The output binary name depends on the SIMD flag used during compilation:
-
-* `ndd-avx2`
-* `ndd-avx512`
-* `ndd-neon` (or `ndd-neon-darwin` for mac)
-* `ndd-sve2`
-
-A symlink called `ndd` links to the binary compiled for the current build.
-
-### Runtime Environment Variables
-
-Some environment variables **ndd** reads at runtime:
-
-* `NDD_DATA_DIR`: Defines the data directory
-* `NDD_AUTH_TOKEN`: Optional authentication token (see below)
-
-### Authentication
-
-**ndd** supports two authentication modes:
-
-**Open Mode (No Authentication)** - Default when `NDD_AUTH_TOKEN` is not set:
-```bash
-# All APIs work without authentication
-./build/ndd
-curl http://{{BASE_URL}}/api/v1/index/list
-```
-
-**Token Mode** - When `NDD_AUTH_TOKEN` is set:
-```bash
-# Generate a secure token
-export NDD_AUTH_TOKEN=$(openssl rand -hex 32)
-./build/ndd
-
-# All protected APIs require the token in Authorization header
-curl -H "Authorization: $NDD_AUTH_TOKEN" http://{{BASE_URL}}/api/v1/index/list
-```
-
-### Execution Example
-
-To run the database using the AVX2 binary and a local `data` folder:
-
-```bash
-# 1. Create the data directory
-mkdir -p ./data
-
-# 2. Export the environment variable and run
-export NDD_DATA_DIR=$(pwd)/data
-./build/ndd
-```
-
-Alternatively, as a single line:
-
-```bash
-NDD_DATA_DIR=./data ./build/ndd
+                  INGESTION (once per repo)
+
+  GitHub URL / Local Files / ZIP / Docs URL
+                    |
+                    v
+     Chunking (code-aware, ~500 tokens, overlap)
+                    |
+                    v
+  Sentence-Transformers  -->  384-dim vectors
+                    |
+                    v
+     Endee Vector DB (HNSW + filters + SIMD)
+
+
+                  QUERY (every question)
+
+  "How does authentication work?"
+                    |
+                    v
+  Embed query  -->  kNN search in Endee
+                    |
+                    v
+  Top-k chunks + question  -->  LLM
+                    |
+                    v
+  Grounded answer with file references
 ```
 
 ---
 
+## How Endee Is Used
 
+Endee is the **core search engine** — not an optional add-on.
 
-## 3. Docker Deployment
+| Operation | Endee API | Purpose |
+|---|---|---|
+| Create index | `POST /api/v1/index/create` | One index per repo (dim=384, cosine) |
+| Insert vectors | `POST /api/v1/index/{name}/vector/insert` | Store embedded chunks with metadata |
+| kNN search | `POST /api/v1/index/{name}/search` | Retrieve most similar chunks for a query |
+| Filter | `filter` param on search | Pre-filter by `source_type` (code vs docs) |
+| List indexes | `GET /api/v1/index/list` | Show previously indexed repos |
+| Delete index | `DELETE /api/v1/index/{name}/delete` | Clean up |
 
-We provide a Dockerfile for easy containerization. This ensures a consistent runtime environment and simplifies the deployment process across various platforms.
+Each vector carries metadata (file path, source type, language, chunk text) and a filter object for pre-filtered search using Endee's RoaringBitmap-backed filtering engine.
 
-### Build the Image
-
-You **must** specify the target architecture (`avx2`, `avx512`, `neon`, `sve2`) using the `BUILD_ARCH` build argument. You can optionally enable a debug build using the `DEBUG` argument.
-
-```bash
-# Production Build (AVX2) (for x86_64 systems)
-docker build --ulimit nofile=100000:100000 --build-arg BUILD_ARCH=avx2 -t endee-oss:latest -f ./infra/Dockerfile .
-
-# Debug Build (Neon) (for arm64, mac apple silicon)
-docker build --ulimit nofile=100000:100000 --build-arg BUILD_ARCH=neon --build-arg DEBUG=true -t endee-oss:latest -f ./infra/Dockerfile .
-```
-
-### Run the Container
-
-The container exposes port `8080` and stores data in `/data` inside container. You should persist this data using a docker volume.
-
-```bash
-docker run \
-  -p 8080:8080 \
-  -v endee-data:/data \
-  -e NDD_AUTH_TOKEN="your_secure_token" \
-  --name endee-server \
-  endee-oss:latest
-```
-
-leave `NDD_AUTH_TOKEN` empty or remove it to run endee without authentication.
-
-### Alternatively: Docker Compose
-
-You can also use `docker-compose` to run the service.
-
-1. Start the container:
-   ```bash
-   docker-compose up
-   ```
+Search responses are **MessagePack-encoded** — the client decodes them with `msgpack.unpackb()`.
 
 ---
 
-## 4. Running Docker container from registry
+## Tech Stack
 
-You can run Endee directly using the pre-built image from Docker Hub without building locally.
-
-### Using Docker Compose
-
-Create a new directory for Endee:
-
-```bash
-mkdir endee && cd endee
-```
-
-Inside this directory, create a file named `docker-compose.yml` and copy the following content into it:
-
-```yaml
-services:
-  endee:
-    image: endeeio/endee-server:latest
-    container_name: endee-server
-    ports:
-      - "8080:8080"
-    environment:
-      NDD_NUM_THREADS: 0
-      NDD_AUTH_TOKEN: ""  # Optional: set for authentication
-    volumes:
-      - endee-data:/data
-    restart: unless-stopped
-
-volumes:
-  endee-data:
-```
-
-Then run:
-```bash
-docker compose up -d
-```
-
-for more details visit [docs.endee.io](https://docs.endee.io/quick-start)
+| Component | Tool |
+|---|---|
+| Vector Database | **Endee** (self-hosted, HNSW + SIMD + quantization) |
+| Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`, 384-dim) |
+| LLM | Groq / OpenAI / Gemini / OpenRouter / Ollama (configurable) |
+| Backend | Python |
+| UI | Streamlit |
+| HTTP + Serialization | `requests` + `msgpack` |
 
 ---
 
-## Contribution
+## Project Structure
 
-We welcome contributions from the community to help make vector search faster and more accessible for everyone. To contribute:
+```
+endee/
+  reposage/
+    app.py              Streamlit UI
+    endee_client.py     Endee HTTP/msgpack wrapper
+    ingester.py         Clone, scrape, chunk, embed, insert
+    searcher.py         Query embedding + Endee search
+    llm.py              Multi-provider LLM abstraction
+    requirements.txt    Python dependencies
+    _smoke_test.py      Module smoke tests
+    README.md           Developer guide
+  docker-compose.yml    Run Endee
+  src/                  Endee source (C++)
+```
 
-* **Submit Pull Requests**: Have a fix or a new feature? Fork the repo, create a branch, and send a PR.
-* **Report Issues**: Found a bug or a performance bottleneck? Open an issue on GitHub with steps to reproduce it.
-* **Suggest Improvements**: We are always looking to optimize performance; feel free to suggest new CPU target optimizations or architectural enhancements.
-* **Feature Requests**: If there is a specific functionality you need, start a discussion in the issues section.
+---
+
+## Setup and Running
+
+### Prerequisites
+
+- Docker installed and running
+- Python 3.10+
+- An API key for your chosen LLM provider (or Ollama running locally)
+
+### 1. Start Endee
+
+```bash
+docker-compose up -d
+```
+
+Verify:
+
+```bash
+curl http://localhost:8080/api/v1/health
+```
+
+### 2. Create a virtual environment and install dependencies
+
+```bash
+cd reposage
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cd ..
+```
+
+### 3. Set your LLM API key
+
+Create a `reposage/.env` file (recommended):
+
+```bash
+GROQ_API_KEY=your-key-here
+```
+
+Or use environment variables:
+
+```bash
+# Pick one:
+export GROQ_API_KEY="your-key"
+export OPENAI_API_KEY="your-key"
+export GEMINI_API_KEY="your-key"
+export OPENROUTER_API_KEY="your-key"
+# Or use Ollama locally (no key needed)
+```
+
+### 4. Run the app
+
+```bash
+cd reposage
+source venv/bin/activate   # if not already activated
+streamlit run app.py
+```
+
+### 5. Verify installation (optional)
+
+```bash
+python3 reposage/_smoke_test.py
+```
+
+This runs a quick sanity check across all modules.
+
+---
+
+## Usage
+
+1. Paste a GitHub URL (or upload files/ZIP) in the sidebar.
+2. Optionally add a documentation URL to also index docs pages.
+3. Click **Ingest** — the pipeline clones, chunks, embeds, and inserts into Endee.
+4. Ask questions in the chat — answers cite specific files from the codebase.
+5. Use the search scope toggle to search code only, docs only, or both.
+6. Switch between previously indexed repos without re-ingesting.
+
+---
+
+## Switching LLM Providers
+
+Select any provider from the sidebar dropdown. The system uses OpenAI-compatible chat completion endpoints. Adding a new provider is a one-line config change in `llm.py`.
+
+Supported out of the box: **Groq**, **OpenAI**, **Google Gemini**, **OpenRouter**, **Ollama**.
 
 ---
 
 ## License
 
-Endee is open source software licensed under the
-**Apache License 2.0**.
-
-You are free to use, modify, and distribute this software for
-personal, commercial, and production use.
-
-See the LICENSE file for full license terms.
-
----
-
-## Trademark and Branding
-
-“Endee” and the Endee logo are trademarks of Endee Labs.
-
-The Apache License 2.0 does **not** grant permission to use the Endee name,
-logos, or branding in a way that suggests endorsement or affiliation.
-
-If you offer a hosted or managed service based on this software, you must:
-- Use your own branding
-- Avoid implying it is an official Endee service
-
-For trademark or branding permissions, contact: enterprise@endee.io
-
----
-
-## Third-Party Software
-
-This project includes or depends on third-party software components that are
-licensed under their respective open source licenses.
-
-Use of those components is governed by the terms and conditions of their
-individual licenses, not by the Apache License 2.0 for this project.
+This project is built on top of the Endee vector database. See [LICENSE](LICENSE) for details.
