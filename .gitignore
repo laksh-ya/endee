@@ -28,5 +28,17 @@ data/*
 frontend/
 frontend/*
 
+# Python virtual environment
+venv/
+.venv/
+reposage/venv/
+reposage/.venv/
+__pycache__/
+*.pyc
+
+# Environment / secrets
+.env
+reposage/.env
+
 # DS Store
 .DS_Store
